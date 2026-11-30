@@ -436,6 +436,7 @@ void eGameWidget::paintEvent(ePainter& p) {
     if(eFrameClock::smooth()) {
         updateCamera(eFrameClock::frameDtMs());
     }
+    beginEffectsFrame();
 
     // earthquake shake is a render-only offset, restored when painting ends
     struct eShakeGuard {
@@ -764,6 +765,7 @@ void eGameWidget::paintEvent(ePainter& p) {
             const int dt = mBoard->frame() + std::abs(tx*ty);
             const auto tex = ff.getTexture(dt % ff.size());
             tp.drawTexture(frx + 1, fry, tex, eAlignment::hcenter | eAlignment::top);
+            if(mParticlesOn) mParticles.emitFire(ubt, tp.textureRect(frx + 1, fry, tex, eAlignment::hcenter | eAlignment::top), rtx, rty);
         };
 
         const auto drawBuildingModes = [&]() {
@@ -1097,6 +1099,7 @@ void eGameWidget::paintEvent(ePainter& p) {
                 SDL_RenderSetClipRect(p.renderer(), nullptr);
 
                 if(last) {
+                    if(mParticlesOn && tex) mParticles.emitBuilding(ub, tp.textureRect(drawX + ts.fX, drawY + ts.fY, tex, eAlignment::top), rtx, rty);
                     bool globalLast = true;
                     if(bt == eBuildingType::eliteHousing) {
                         const auto ubRect = ub->tileRect();
@@ -1381,6 +1384,7 @@ void eGameWidget::paintEvent(ePainter& p) {
                             y -= fa;
                         }
                     }
+                    if(mParticlesOn && !crosswalk) mParticles.emitCharacter(c.get(), x, y, rtx, rty);
                     const auto tex = c->getTexture(mTileSize);
                     if(tex) {
                         const double offX = mTileH*tex->offsetX()/30.;
@@ -1553,6 +1557,7 @@ void eGameWidget::paintEvent(ePainter& p) {
                     x = rtx - my + 1.25 - h;
                     y = rty + mx + 0.25 - h;
                 }
+                if(mParticlesOn && type == eMissileType::god) mParticles.emitGodMissile(x, y, rtx, rty);
                 const auto tex = m->getTexture(mTileSize);
                 tp.drawTexture(x, y, tex);
             }
@@ -1962,6 +1967,7 @@ void eGameWidget::paintEvent(ePainter& p) {
                     const int texId = textureTime % coll.size();
                     const auto& tex = coll.getTexture(texId);
                     tp.drawTexture(rx + 0.5, ry - 0.5, tex, eAlignment::bottom);
+                    if(mParticlesOn) mParticles.emitSanctuaryFire(tp.textureRect(rx + 0.5, ry - 0.5, tex, eAlignment::bottom), rtx, rty);
                 }
             }
         }
@@ -2074,6 +2080,7 @@ void eGameWidget::paintEvent(ePainter& p) {
         drawBanners();
 
         buildingDrawer(tile);
+        if(mParticlesOn) mParticles.drawTile(p, rtx, rty);
         drawCrosswalk();
         drawCrosswalkCharacters();
 
@@ -2140,6 +2147,8 @@ void eGameWidget::paintEvent(ePainter& p) {
             tp.drawPolygon(polygon, {0, 0, 0, 255});
         }
     }
+
+    drawWeather(p);
 
     const auto drawBuildText = [&](const std::string& text) {
         p.drawText(mHoverX - mDX + padding(), mHoverY - mDY + padding(), text, eFontColor::light);

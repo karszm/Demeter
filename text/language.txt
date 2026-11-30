@@ -122,6 +122,8 @@ medium_textures "Medium textures"
 large_textures "Large textures"
 smooth_motion "Smooth motion"
 vsync "VSync"
+particles "Particles"
+weather "Weather"
 
 clear "Clear"
 restore "Restore"

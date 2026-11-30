@@ -43,6 +43,11 @@ void eSettings::write() const {
     file << "vsync" << " " <<
             (fVSync ? "\"true\"" : "\"false\"") << "\n";
     file << "fps_limit" << " " << "\"" << fFpsLimit << "\"" << "\n";
+    file << "particles" << " " <<
+            (fParticles ? "\"true\"" : "\"false\"") << "\n";
+    file << "particle_density" << " " << "\"" << fParticleDensity << "\"" << "\n";
+    file << "weather" << " " <<
+            (fWeather ? "\"true\"" : "\"false\"") << "\n";
     const auto wStr = std::to_string(fRes.width());
     file << "width" << " " << "\"" << wStr << "\"" << "\n";
     const auto hStr = std::to_string(fRes.height());
@@ -73,6 +78,20 @@ void eSettings::read() {
         } catch(...) {
             fFpsLimit = 0;
         }
+    }
+    if(settings.count("particles")) {
+        fParticles = settings["particles"] == "true";
+    }
+    if(settings.count("particle_density")) {
+        try {
+            fParticleDensity = std::clamp(
+                std::stoi(settings["particle_density"]), 0, 2);
+        } catch(...) {
+            fParticleDensity = 1;
+        }
+    }
+    if(settings.count("weather")) {
+        fWeather = settings["weather"] == "true";
     }
     const auto widthStr = settings["width"];
     const auto heightStr = settings["height"];

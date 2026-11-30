@@ -18,6 +18,7 @@
 
 #include "egamedir.h"
 #include "eframeclock.h"
+#include "effects/eparticlesystem.h"
 
 #include "fileIO/ereadstream.h"
 
@@ -676,6 +677,7 @@ int eMainWindow::exec() {
 
     int fpsFrames = 0;
     int fpsSteps = 0;
+    int fpsParticles = 0;
     double fpsRenderMs = 0;
     auto fpsPeriodStart = steady_clock::now();
     std::string fpsText;
@@ -821,15 +823,19 @@ int eMainWindow::exec() {
             fpsRenderMs += renderMs.count();
             fpsFrames++;
             fpsSteps += eFrameClock::logicSteps();
+            fpsParticles = std::max(fpsParticles,
+                                    eParticleSystem::takeDrawCount());
             const duration<double> period = renderEnd - fpsPeriodStart;
             if(period.count() >= 1.) {
                 const int fps = std::round(fpsFrames/period.count());
                 const int sps = std::round(fpsSteps/period.count());
                 const double avgMs = fpsRenderMs/fpsFrames;
                 char buf[128];
-                snprintf(buf, sizeof(buf), "%d fps  %d steps/s  %.1f ms",
-                         fps, sps, avgMs);
+                snprintf(buf, sizeof(buf),
+                         "%d fps  %d steps/s  %.1f ms  %d particles",
+                         fps, sps, avgMs, fpsParticles);
                 fpsText = buf;
+                fpsParticles = 0;
                 fpsFrames = 0;
                 fpsSteps = 0;
                 fpsRenderMs = 0;

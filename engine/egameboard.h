@@ -291,6 +291,11 @@ public:
     using eEventHandler = std::function<void(eEvent, eEventData&)>;
     void setEventHandler(const eEventHandler& eh);
     void event(const eEvent e, eEventData& ed);
+    // Render-only notification that a building collapsed (any cause).
+    // Used for visual effects; must not change the game state.
+    using eCollapseVisualHandler = std::function<void(const SDL_Rect& tileRect)>;
+    void setCollapseVisualHandler(const eCollapseVisualHandler& h);
+    void notifyCollapseVisual(const SDL_Rect& tileRect) const;
     void setEpisodeFinishedHandler(const eAction& a);
     void setAutosaver(const eAction& a);
 
@@ -789,6 +794,7 @@ private:
     bool mUpdateTerrain = true;
 
     eEventHandler mEventHandler;
+    eCollapseVisualHandler mCollapseVisualHandler;
     eAction mRequestUpdateHandler;
     eVisibilityChecker mVisibilityChecker;
     eTipShower mTipShower;

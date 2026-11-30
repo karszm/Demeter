@@ -363,6 +363,10 @@ SOURCES += \
         elanguage.cpp \
         eloadtexthelper.cpp \
         eframeclock.cpp \
+        effects/eparticlesystem.cpp \
+        effects/eparticletextures.cpp \
+        effects/eparticleemitters.cpp \
+        effects/eweather.cpp \
         emainwindow.cpp \
         emessage.cpp \
         emessages.cpp \
@@ -638,6 +642,7 @@ SOURCES += \
         widgets/egamewidgetevents.cpp \
         widgets/egamewidgetinfo.cpp \
         widgets/egamewidgetpaint.cpp \
+        widgets/egamewidgeteffects.cpp \
         widgets/egiftdialog.cpp \
         widgets/egiftsizedialog.cpp \
         widgets/egodbutton.cpp \
@@ -1061,6 +1066,10 @@ HEADERS += \
     elimits.h \
     eloadtexthelper.h \
     eframeclock.h \
+    effects/eparticlesystem.h \
+    effects/eparticletextures.h \
+    effects/eparticleemitters.h \
+    effects/eweather.h \
     emainwindow.h \
     emessage.h \
     emessages.h \

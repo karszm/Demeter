@@ -43,13 +43,14 @@ public:
 
     void read(eReadStream& src) override;
     void write(eWriteStream& dst) const override;
+
+    int rawCount() const { return mRawCount; }
 protected:
     void enableSpawn() { mSpawnEnabled = true; }
     void disableSpawn() { mSpawnEnabled = false; }
 
     void setCollectedAction(const eTileActionType a);
 
-    int rawCount() const { return mRawCount; }
     void setRawInc(const int i) { mRawInc = i; }
 
     void setRawCountCollect(const int r) { mRawCountCollect = r; }

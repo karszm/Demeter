@@ -721,6 +721,15 @@ add_executable(eZeus
     eloadtexthelper.h
     eframeclock.cpp
     eframeclock.h
+    effects/eparticlesystem.cpp
+    effects/eparticlesystem.h
+    effects/eparticletextures.cpp
+    effects/eparticletextures.h
+    effects/eparticleemitters.cpp
+    effects/eparticleemitters.h
+    effects/eweather.cpp
+    effects/eweather.h
+    widgets/egamewidgeteffects.cpp
     emainwindow.cpp
     emainwindow.h
     emessage.cpp

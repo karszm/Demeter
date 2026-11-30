@@ -13,6 +13,9 @@ struct eSettings {
     bool fSmoothMotion = true;
     bool fVSync = true;
     int fFpsLimit = 0; // 0 - no limit
+    bool fParticles = true;
+    int fParticleDensity = 1; // 0 - low, 1 - normal, 2 - high
+    bool fWeather = true;
     eResolution fRes = eResolution(1280, 720);
 
     std::vector<eTileSize> availableSizes() const;

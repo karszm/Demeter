@@ -2453,6 +2453,7 @@ void eBuilding::collapse() {
                          tp == eBuildingType::goat ||
                          tp == eBuildingType::cattle ||
                          tp == eBuildingType::road;
+    if(!noRuins) b.notifyCollapseVisual(mTileRect);
     const bool onFire = mOnFire;
     setOnFire(false);
     erase();

@@ -28,6 +28,11 @@ public:
     void drawTexture(const double x, const double y,
                      const std::shared_ptr<eTexture>& tex) const;
 
+    // Painter-local pixel rect that drawTexture(x, y, tex, align) covers.
+    SDL_Rect textureRect(const double x, const double y,
+                         const std::shared_ptr<eTexture>& tex,
+                         const eAlignment align) const;
+
     void scheduleDrawTexture(const double x, const double y,
                              const std::shared_ptr<eTexture>& tex);
     void handleScheduledDraw();

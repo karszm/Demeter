@@ -2653,6 +2653,14 @@ void eGameBoard::event(const eEvent e, eEventData& ed) {
     if(mEventHandler) mEventHandler(e, ed);
 }
 
+void eGameBoard::setCollapseVisualHandler(const eCollapseVisualHandler& h) {
+    mCollapseVisualHandler = h;
+}
+
+void eGameBoard::notifyCollapseVisual(const SDL_Rect& tileRect) const {
+    if(mCollapseVisualHandler) mCollapseVisualHandler(tileRect);
+}
+
 void eGameBoard::setEpisodeFinishedHandler(const eAction& a) {
     mEpisodeFinishedHandler = a;
 }

@@ -23,6 +23,8 @@
 #include "echeckbox.h"
 
 #include "engine/eeventdata.h"
+#include "effects/eparticlesystem.h"
+#include "effects/eweather.h"
 
 class eTerrainEditMenu;
 class eDomesticatedAnimal;
@@ -179,6 +181,13 @@ private:
                        int& dx, int& dy) const;
     void panTo(const int dx, const int dy);
     void stopCameraMotion();
+
+    // Visual effects (particles, weather), egamewidgeteffects.cpp.
+    // They never change the game state.
+    void beginEffectsFrame();
+    void clearEffects();
+    void particlesCollapse(const SDL_Rect& tileRect);
+    void drawWeather(ePainter& p);
 
     void setBookmark(const int id);
     void viewBookmark(const int id);
@@ -352,6 +361,12 @@ private:
     // earthquake shake, render-only offset
     int mShakeX = 0;
     int mShakeY = 0;
+
+    eParticleSystem mParticles;
+    eWeather mWeather;
+    bool mParticlesOn = false;
+    bool mWeatherOn = false;
+    std::vector<SDL_Rect> mPendingCollapses;
 
     bool mLeftPressed = false;
     bool mMovedSincePress = false;

@@ -277,6 +277,26 @@ void eSettingsMenu::initialize(const eApplyAction& settingsA,
             motionWid->addWidget(w);
         }
 
+        {
+            const auto checkA = [this](const bool c) {
+                mSettings.fParticles = c;
+            };
+            const auto text = textOr("particles", "Particles");
+            const auto w = createOptionBox(window(), mSettings.fParticles,
+                                           checkA, text, p);
+            motionWid->addWidget(w);
+        }
+
+        {
+            const auto checkA = [this](const bool c) {
+                mSettings.fWeather = c;
+            };
+            const auto text = textOr("weather", "Weather");
+            const auto w = createOptionBox(window(), mSettings.fWeather,
+                                           checkA, text, p);
+            motionWid->addWidget(w);
+        }
+
         motionWid->stackVertically();
         motionWid->fitContent();
         motionFrame->addWidget(motionWid);

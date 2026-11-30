@@ -50,6 +50,31 @@ void eTilePainter::drawTexture(const double x, const double y,
     mP.drawTexture(pixX, pixY, tex);
 }
 
+SDL_Rect eTilePainter::textureRect(const double x, const double y,
+                                   const std::shared_ptr<eTexture>& tex,
+                                   const eAlignment align) const {
+    if(!tex) return SDL_Rect{0, 0, 0, 0};
+    const double dx = mTileH*tex->offsetX()/30.;
+    const double dy = mTileH*tex->offsetY()/30.;
+    int pixX;
+    int pixY;
+    drawPositon(x, y, pixX, pixY, dx, dy);
+    // same alignment rules as ePainter::drawTexture
+    const int w = tex->width();
+    const int h = tex->height();
+    if(static_cast<bool>(align & eAlignment::left)) {
+        pixX -= w;
+    } else if(static_cast<bool>(align & eAlignment::hcenter)) {
+        pixX -= w/2;
+    }
+    if(static_cast<bool>(align & eAlignment::top)) {
+        pixY -= h;
+    } else if(static_cast<bool>(align & eAlignment::vcenter)) {
+        pixY -= h/2;
+    }
+    return SDL_Rect{pixX, pixY, w, h};
+}
+
 void eTilePainter::scheduleDrawTexture(const double x, const double y,
                                        const std::shared_ptr<eTexture>& tex) {
     auto& s = mScheduled.emplace_back();

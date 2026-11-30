@@ -87,6 +87,7 @@ void eGameWidget::setBoard(eGameBoard* const board) {
             mBoard->emptyRubbish();
         }
         mBoard->setEventHandler(nullptr);
+        mBoard->setCollapseVisualHandler(nullptr);
         mBoard->setRequestUpdateHandler(nullptr);
         mBoard->setVisibilityChecker(nullptr);
         mBoard->setButtonsVisUpdater(nullptr);
@@ -97,9 +98,14 @@ void eGameWidget::setBoard(eGameBoard* const board) {
         mBoard->setEnlistForcesRequest(nullptr);
     }
     mBoard = board;
+    clearEffects();
     if(!mBoard) return;
     mBoard->setEventHandler([this](const eEvent e, eEventData& ed) {
         handleEvent(e, ed);
+    });
+    mBoard->setCollapseVisualHandler([this](const SDL_Rect& r) {
+        // effects are created when painting, after the logic steps
+        if(mPendingCollapses.size() < 64) mPendingCollapses.push_back(r);
     });
     mBoard->setRequestUpdateHandler([this]() {
         updateRequestButtons();
