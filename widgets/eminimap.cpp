@@ -1,4 +1,5 @@
 ﻿#include "eminimap.h"
+#include "eframeclock.h"
 
 #include "textures/egametextures.h"
 
@@ -66,9 +67,8 @@ bool eMiniMap::mouseMoveEvent(const eMouseEvent& e) {
     {
         int cx;
         int cy;
-        SDL_GetMouseState(&cx, &cy);
-        const auto w = window()->window();
-        SDL_WarpMouseInWindow(w, cx - dx, cy - dy);
+        window()->mouseState(cx, cy);
+        window()->warpMouse(cx - dx, cy - dy);
     }
 
     if(mChangeAction) mChangeAction();
@@ -83,10 +83,16 @@ bool eMiniMap::mouseReleaseEvent(const eMouseEvent& e) {
 }
 
 void eMiniMap::paintEvent(ePainter& p) {
-    mTime++;
     const auto cities = mBoard->citiesOnBoard();
     const int nc = cities.size();
     const int period = nc > 0 ? 60/nc : 60;
+    // counted in logic steps, so the update rate does not depend on FPS
+    bool periodTick = false;
+    const int steps = eFrameClock::logicSteps();
+    for(int i = 0; i < steps; i++) {
+        mTime++;
+        if(mTime % period == 0) periodTick = true;
+    }
 
     const bool useTexture = false;
 
@@ -100,7 +106,7 @@ void eMiniMap::paintEvent(ePainter& p) {
             updateTexture(cid, useTexture);
         }
         mTexture->fUpdateScheduled = false;
-    } else if(nc > 0 && mTime % period == 0) {
+    } else if(nc > 0 && periodTick) {
         const int id = mCityCounter % nc;
         const auto cid = cities[id];
         updateTexture(cid, useTexture);
@@ -345,7 +351,7 @@ void eMiniMap::updateTexture(const eCityId cid, const bool useTexture) {
         }
     }
 
-    SDL_SetRenderTarget(rend, nullptr);
+    eTexture::restoreRenderTarget(rend);
 }
 
 void eMiniMap::viewFraction(const double fx, const double fy) {

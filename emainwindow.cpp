@@ -1,5 +1,7 @@
 #include "emainwindow.h"
 
+#include <cmath>
+
 #include "widgets/emainmenu.h"
 #include "widgets/esettingsmenu.h"
 #include "widgets/egamewidget.h"
@@ -15,10 +17,14 @@
 #include "engine/ethreadpool.h"
 
 #include "egamedir.h"
+#include "eframeclock.h"
 
 #include "fileIO/ereadstream.h"
 
 #include <chrono>
+#include <algorithm>
+#include <cstdlib>
+#include <thread>
 #include <filesystem>
 #include <fstream>
 
@@ -47,15 +53,17 @@ bool eMainWindow::initialize(const eSettings& settings) {
     const auto window = SDL_CreateWindow("eZeus",
                                          SDL_WINDOWPOS_UNDEFINED,
                                          SDL_WINDOWPOS_UNDEFINED,
-                                         w, h, SDL_WINDOW_SHOWN);
+                                         w, h, SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI);
 
     if(!window) {
         printf("Window could not be created! SDL Error: %s\n",
                SDL_GetError());
         return false;
     }
-    const Uint32 flags = SDL_RENDERER_ACCELERATED/* |
-                         SDL_RENDERER_PRESENTVSYNC*/;
+    Uint32 flags = SDL_RENDERER_ACCELERATED;
+    if(settings.fSmoothMotion && settings.fVSync) {
+        flags |= SDL_RENDERER_PRESENTVSYNC;
+    }
     const auto renderer = SDL_CreateRenderer(window, -1, flags);
     if(!renderer) {
         printf("Renderer could not be created! SDL Error: %s\n",
@@ -71,6 +79,7 @@ bool eMainWindow::initialize(const eSettings& settings) {
     setResolution(res);
     setFullscreen(settings.fFullscreen);
     mSettings = settings;
+    applyMotionSettings();
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 
     const std::string icoPath = eGameDir::path("zeus.ico");
@@ -100,19 +109,99 @@ void eMainWindow::addSlot(const eSlot& slot) {
 }
 
 void eMainWindow::setResolution(const eResolution& res) {
-    if(mSettings.fRes == res && !mFirstFullscrenSetting) return;
+    if(mSettings.fRes == res && !mFirstResolutionSetting) return;
     mFirstResolutionSetting = false;
     mSettings.fRes = res;
-    const int w = res.width();
+    if(!mSettings.fFullscreen) {
+        SDL_SetWindowSize(mSdlWindow, res.width(), res.height());
+    }
+    updateEffectiveResolution();
+}
+
+eResolution eMainWindow::effectiveResolution() const {
+    const auto& res = mSettings.fRes;
+    if(!mSettings.fFullscreen || !mSdlWindow) return res;
+    int displayId = SDL_GetWindowDisplayIndex(mSdlWindow);
+    if(displayId < 0) displayId = 0;
+    SDL_DisplayMode dm;
+    if(SDL_GetDesktopDisplayMode(displayId, &dm) != 0 ||
+       dm.w <= 0 || dm.h <= 0) {
+        return res;
+    }
     const int h = res.height();
-    SDL_SetWindowSize(mSdlWindow, w, h);
+    const double aspect = double(dm.w)/dm.h;
+    // narrower than 4:3 would break the side menu layout; letterbox instead
+    int w = std::lround(h*std::max(aspect, 4./3.));
+    w -= w % 2;
+    return eResolution(w, h);
+}
+
+void eMainWindow::updateEffectiveResolution() {
+    mRes = effectiveResolution();
+    updateRenderScale();
+}
+
+void eMainWindow::updateRenderScale() {
+    // The game lays out its UI for the configured resolution, but the OS
+    // may give the window a different size (e.g. clamped to the screen) and
+    // on HiDPI displays the drawable has more pixels than the window has
+    // points. A logical size makes SDL scale the configured resolution to
+    // the real drawable (letterboxed, native pixel density).
+    if(!mSdlRenderer) return;
+    const auto& res = mRes;
+    SDL_RenderSetLogicalSize(mSdlRenderer, res.width(), res.height());
+    createFrameTarget();
+}
+
+void eMainWindow::createFrameTarget() {
+    if(!mSdlRenderer) return;
+    eTexture::setFrameTarget(nullptr);
+    if(mFrameTarget) SDL_DestroyTexture(mFrameTarget);
+    const auto& res = mRes;
+    mFrameTarget = SDL_CreateTexture(mSdlRenderer, SDL_PIXELFORMAT_ARGB8888,
+                                     SDL_TEXTUREACCESS_TARGET,
+                                     res.width(), res.height());
+    if(!mFrameTarget) {
+        printf("Unable to create frame target! SDL Error: %s\n",
+               SDL_GetError());
+    }
+}
+
+void eMainWindow::mouseState(int& x, int& y) const {
+    SDL_GetMouseState(&x, &y);
+    float fx = x;
+    float fy = y;
+    SDL_RenderWindowToLogical(mSdlRenderer, x, y, &fx, &fy);
+    x = std::round(fx);
+    y = std::round(fy);
+}
+
+void eMainWindow::warpMouse(const int x, const int y) {
+    int wx, wy;
+    SDL_RenderLogicalToWindow(mSdlRenderer, x, y, &wx, &wy);
+    SDL_WarpMouseInWindow(mSdlWindow, wx, wy);
 }
 
 void eMainWindow::setFullscreen(const bool f) {
     if(mSettings.fFullscreen == f && !mFirstFullscrenSetting) return;
     mFirstFullscrenSetting = false;
     mSettings.fFullscreen = f;
-    SDL_SetWindowFullscreen(mSdlWindow, f ? SDL_WINDOW_FULLSCREEN : 0);
+    // desktop fullscreen keeps the native display mode; the game is scaled
+    // to it with a matching aspect ratio (see effectiveResolution())
+    SDL_SetWindowFullscreen(mSdlWindow, f ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    if(!f) {
+        const auto& res = mSettings.fRes;
+        SDL_SetWindowSize(mSdlWindow, res.width(), res.height());
+    }
+    updateEffectiveResolution();
+}
+
+void eMainWindow::applyMotionSettings() {
+    const bool smooth = mSettings.fSmoothMotion;
+    eFrameClock::setSmooth(smooth);
+    if(mSdlRenderer) {
+        SDL_RenderSetVSync(mSdlRenderer, smooth && mSettings.fVSync ? 1 : 0);
+    }
 }
 
 void eMainWindow::startGameAction(eGameBoard* const board,
@@ -394,15 +483,21 @@ void eMainWindow::showMainMenu() {
 }
 
 void eMainWindow::showSettingsMenu() {
+    showSettingsMenu(mSettings);
+}
+
+void eMainWindow::showSettingsMenu(const eSettings& pending) {
     const auto esm = new eSettingsMenu(mSettings, this);
+    esm->setPendingSettings(pending);
     esm->resize(width(), height());
 
     const auto applyA = [this](const eSettings& settings) {
-        const bool loadNeeded = settings.fRes != mSettings.fRes;
+        const auto oldRes = mRes;
         setResolution(settings.fRes);
         setFullscreen(settings.fFullscreen);
         mSettings = settings;
         mSettings.write();
+        applyMotionSettings();
         if(!mSettings.fTinyTextures &&
            !mSettings.fSmallTextures &&
            !mSettings.fMediumTextures &&
@@ -410,11 +505,21 @@ void eMainWindow::showSettingsMenu() {
             mSettings.fSmallTextures = true;
         }
         eGameTextures::setSettings(mSettings);
+        const bool loadNeeded = mRes != oldRes;
         if(loadNeeded) showMenuLoading();
         else showMainMenu();
     };
-    const auto fullscrennA = [this](const bool f) {
+    const auto fullscrennA = [this, esm](const bool f) {
+        const auto oldRes = mRes;
         setFullscreen(f);
+        if(mRes != oldRes) {
+            // the effective width changed; lay the menu out again,
+            // keeping the not yet applied choices
+            const auto pending = esm->pendingSettings();
+            addSlot([this, pending]() {
+                showSettingsMenu(pending);
+            });
+        }
     };
     esm->initialize(applyA, fullscrennA);
     setWidget(esm);
@@ -564,24 +669,32 @@ int eMainWindow::exec() {
     SDL_Event e;
     eTooltip tooltip(*this);
 
-    const bool showFPS = false;
-    const double fpsClamp = 20;
+    const char* const showFPSEnv = std::getenv("EZEUS_SHOW_FPS");
+    const bool showFPS = showFPSEnv && std::string(showFPSEnv) == "1";
+    // classic mode: fixed 20 FPS, one logic step per frame
+    const double classicFps = 1000./eFrameClock::sStepMs;
 
-    int c = 0;
-    int fpsVal = 0;
+    int fpsFrames = 0;
+    int fpsSteps = 0;
+    double fpsRenderMs = 0;
+    auto fpsPeriodStart = steady_clock::now();
+    std::string fpsText;
     bool resetRenderTargets = false;
+    bool resetFrameTarget = false;
     while(!mQuit) {
-        const auto fpsStart = high_resolution_clock::now();
+        const auto fpsStart = steady_clock::now();
+        eFrameClock::beginFrame();
 
         while(SDL_PollEvent(&e)) {
             int x, y;
-            SDL_GetMouseState(&x, &y);
+            mouseState(x, y);
             const bool shift = mShiftPressed > 0;
             const bool ctrl = mCtrlPressed > 0;
             if(e.type == SDL_QUIT) {
                 mQuit = true;
             } else if(e.type == SDL_WINDOWEVENT) {
                 const auto we = e.window.event;
+                if(we == SDL_WINDOWEVENT_SIZE_CHANGED) updateRenderScale();
                 if(we == SDL_WINDOWEVENT_MINIMIZED) {
                     resetRenderTargets = true;
                     while(SDL_WaitEvent(&e)) {
@@ -589,6 +702,7 @@ int eMainWindow::exec() {
                             break;
                         }
                     }
+                    eFrameClock::reset();
                 } else if(we == SDL_WINDOWEVENT_EXPOSED) {
                     resetRenderTargets = true;
                 }
@@ -659,9 +773,16 @@ int eMainWindow::exec() {
 
         if(resetRenderTargets) {
             resetRenderTargets = false;
+            resetFrameTarget = true;
             if(mWidget) mWidget->renderTargetsReset();
         }
 
+        if(resetFrameTarget) {
+            resetFrameTarget = false;
+            createFrameTarget();
+        }
+        eTexture::setFrameTarget(mFrameTarget);
+        eTexture::restoreRenderTarget(mSdlRenderer);
         SDL_SetRenderDrawColor(mSdlRenderer, 0x0, 0x0, 0x0, 0xFF);
         SDL_RenderClear(mSdlRenderer);
 
@@ -677,7 +798,7 @@ int eMainWindow::exec() {
                 const int wtt = tooltip.width();
                 const int htt = tooltip.height();
                 int mx, my;
-                SDL_GetMouseState(&mx, &my);
+                mouseState(mx, my);
                 int xtt;
                 int ytt;
                 if(mx > width()/2) {
@@ -695,10 +816,37 @@ int eMainWindow::exec() {
         }
 
         if(showFPS) {
-            p.setFont(eFonts::defaultFont(resolution()));
-            p.drawText(0, 0, std::to_string(fpsVal), eFontColor::dark);
+            const auto renderEnd = steady_clock::now();
+            const duration<double, std::milli> renderMs = renderEnd - fpsStart;
+            fpsRenderMs += renderMs.count();
+            fpsFrames++;
+            fpsSteps += eFrameClock::logicSteps();
+            const duration<double> period = renderEnd - fpsPeriodStart;
+            if(period.count() >= 1.) {
+                const int fps = std::round(fpsFrames/period.count());
+                const int sps = std::round(fpsSteps/period.count());
+                const double avgMs = fpsRenderMs/fpsFrames;
+                char buf[128];
+                snprintf(buf, sizeof(buf), "%d fps  %d steps/s  %.1f ms",
+                         fps, sps, avgMs);
+                fpsText = buf;
+                fpsFrames = 0;
+                fpsSteps = 0;
+                fpsRenderMs = 0;
+                fpsPeriodStart = renderEnd;
+            }
+            if(!fpsText.empty()) {
+                p.setFont(eFonts::defaultFont(resolution()));
+                p.drawText(0, 0, fpsText, eFontColor::dark);
+            }
         }
 
+        eTexture::setFrameTarget(nullptr);
+        SDL_SetRenderTarget(mSdlRenderer, nullptr);
+        SDL_SetRenderDrawColor(mSdlRenderer, 0x0, 0x0, 0x0, 0xFF);
+        SDL_RenderClear(mSdlRenderer);
+        if(mFrameTarget) SDL_RenderCopy(mSdlRenderer, mFrameTarget,
+                                        nullptr, nullptr);
         SDL_RenderPresent(mSdlRenderer);
 
         for(const auto& s : mSlots) {
@@ -706,19 +854,20 @@ int eMainWindow::exec() {
         }
         mSlots.clear();
 
-        const auto fpsEnd = high_resolution_clock::now();
-        const duration<double, std::milli> fpsElapsed = fpsEnd - fpsStart;
-        const duration<double, std::milli> fpsDuration(1000./fpsClamp);
-        const duration<double, std::milli> fpsSleep(fpsDuration - fpsElapsed);
-        std::this_thread::sleep_for(fpsSleep);
-
-        if(showFPS) {
-            c++;
-            if(c % 25 == 0) {
-                const auto fpsEnd = high_resolution_clock::now();
-                const duration<double, std::milli> fpsElapsed = fpsEnd - fpsStart;
-                fpsVal = (int)std::round(1000./fpsElapsed.count());
-            }
+        double fpsClamp = 0;
+        if(!eFrameClock::smooth()) {
+            fpsClamp = classicFps;
+        } else if(mSettings.fFpsLimit > 0) {
+            fpsClamp = mSettings.fFpsLimit;
+        } else if(!mSettings.fVSync) {
+            fpsClamp = 240; // do not spin the CPU needlessly
+        }
+        if(fpsClamp > 0) {
+            const auto fpsEnd = steady_clock::now();
+            const duration<double, std::milli> fpsElapsed = fpsEnd - fpsStart;
+            const duration<double, std::milli> fpsDuration(1000./fpsClamp);
+            const duration<double, std::milli> fpsSleep(fpsDuration - fpsElapsed);
+            if(fpsSleep.count() > 0) std::this_thread::sleep_for(fpsSleep);
         }
     }
 
